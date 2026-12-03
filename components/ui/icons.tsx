@@ -37,6 +37,7 @@ export type IconName =
   | "users"
   | "eye"
   | "eye-off"
+  | "sliders"
 
 const PATHS: Record<IconName, ReactNode> = {
   dashboard: (
@@ -195,6 +196,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
       <path d="m2 2 20 20" />
     </>
+  ),
+  sliders: (
+    <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4" />
   ),
 }
 

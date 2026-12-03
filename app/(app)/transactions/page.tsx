@@ -9,6 +9,7 @@ import {
   type TransactionType,
 } from "@/lib/db/schema"
 import { formatDate, formatMonth, formatPeso, formatTime } from "@/lib/money/format"
+import { isAdjustmentNote } from "@/lib/validation/adjustments"
 import { TRANSACTION_TYPE_LABELS } from "@/lib/validation/transactions"
 
 import { Icon, type IconName } from "@/components/ui/icons"
@@ -245,6 +246,7 @@ function TransactionRow({
 }) {
   const categoryLabel = category ? `${category.icon} ${category.name}` : undefined
   const note = transaction.note?.trim()
+  const isAdjustment = isAdjustmentNote(note)
   const title = note || categoryLabel || TRANSACTION_TYPE_LABELS[transaction.type]
 
   const detail = [
@@ -278,7 +280,14 @@ function TransactionRow({
             )}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{title}</p>
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-medium">{title}</p>
+              {isAdjustment ? (
+                <span className="shrink-0 rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                  Adjustment
+                </span>
+              ) : null}
+            </div>
             <p className="truncate text-xs text-ink-muted">{detail}</p>
           </div>
         </div>

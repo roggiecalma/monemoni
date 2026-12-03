@@ -9,6 +9,7 @@ import {
 } from "@/lib/db/queries"
 import type { AccountType, TransactionType } from "@/lib/db/schema"
 import { formatDate, formatMonth, formatPeso, formatTime } from "@/lib/money/format"
+import { isAdjustmentNote } from "@/lib/validation/adjustments"
 
 import { Icon, type IconName } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/primitives"
@@ -324,6 +325,7 @@ export default async function DashboardPage() {
                 ? `${category.icon} ${category.name}`
                 : TRANSACTION_TYPE_LABELS[transaction.type]
               const note = transaction.note?.trim()
+              const isAdjustment = isAdjustmentNote(note)
               const title = note || categoryLabel
               const detail = [
                 note ? categoryLabel : null,
@@ -364,7 +366,14 @@ export default async function DashboardPage() {
                       )}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{title}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium">{title}</p>
+                        {isAdjustment ? (
+                          <span className="shrink-0 rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                            Adjustment
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="truncate text-xs text-ink-muted">
                         {formatDate(transaction.date)}
                         {transaction.time ? ` · ${formatTime(transaction.time)}` : ""}

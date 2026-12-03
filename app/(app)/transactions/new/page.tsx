@@ -80,7 +80,15 @@ export default async function NewTransactionPage({
       />
 
       <p className="text-center text-xs text-ink-subtle">
-        Every record updates the account balances on your dashboard straight away.
+        Every record updates the account balances on your dashboard straight away. Need to sync an
+        account to its real balance?{" "}
+        <a
+          href="/accounts/adjust"
+          className="font-semibold text-brand-700 hover:underline dark:text-brand-400"
+        >
+          Adjust an account balance
+        </a>
+        .
       </p>
     </div>
   )

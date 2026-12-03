@@ -8,6 +8,7 @@ import { ACCOUNT_TYPE_LABELS } from "@/lib/validation/accounts"
 
 import { Icon, type IconName } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/primitives"
+import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui"
 
 const ACCOUNT_TYPE_ICONS: Record<AccountType, IconName> = {
   cash: "cash",
@@ -47,13 +48,16 @@ export default async function AccountsPage() {
         title="Accounts"
         description="The cash, bank accounts, e-wallets and cards you use. Every balance is live from the ledger."
         action={
-          <a
-            href="/accounts/new"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-brand-900/20 transition hover:bg-brand-800"
-          >
-            <Icon name="plus" className="size-4" />
-            New account
-          </a>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a href="/accounts/adjust" className={secondaryButtonClass}>
+              <Icon name="sliders" className="size-4" />
+              Adjust balance
+            </a>
+            <a href="/accounts/new" className={primaryButtonClass}>
+              <Icon name="plus" className="size-4" />
+              New account
+            </a>
+          </div>
         }
       />
 
@@ -150,6 +154,13 @@ export default async function AccountsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
+                    <a
+                      href={`/accounts/${account.id}/adjust`}
+                      aria-label={`Adjust ${account.name} balance`}
+                      className="rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted transition hover:border-border-strong hover:bg-surface-muted hover:text-ink"
+                    >
+                      Adjust
+                    </a>
                     <a
                       href={`/accounts/${account.id}/edit`}
                       aria-label={`Edit ${account.name}`}
