@@ -48,7 +48,7 @@ export default async function AccountsPage() {
         title="Accounts"
         description="The cash, bank accounts, e-wallets and cards you use. Every balance is live from the ledger."
         action={
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <a href="/accounts/adjust" className={secondaryButtonClass}>
               <Icon name="sliders" className="size-4" />
               Adjust balance
@@ -154,29 +154,30 @@ export default async function AccountsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    <a
-                      href={`/accounts/${account.id}/adjust`}
-                      aria-label={`Adjust ${account.name} balance`}
-                      className="rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted transition hover:border-border-strong hover:bg-surface-muted hover:text-ink"
-                    >
-                      Adjust
-                    </a>
-                    <a
-                      href={`/accounts/${account.id}/edit`}
-                      aria-label={`Edit ${account.name}`}
-                      className="grid size-8 place-items-center rounded-lg border border-transparent text-ink-subtle transition hover:border-border hover:bg-surface-muted hover:text-ink"
-                    >
-                      <Icon name="pencil" className="size-3.5" />
-                    </a>
+                    <div className="flex items-center gap-0.5">
+                      <a
+                        href={`/accounts/${account.id}/adjust`}
+                        aria-label={`Adjust ${account.name} balance`}
+                        title="Adjust balance"
+                        className="grid size-8 place-items-center rounded-lg border border-transparent text-ink-subtle transition hover:border-border hover:bg-surface-muted hover:text-ink"
+                      >
+                        <Icon name="sliders" className="size-3.5" />
+                      </a>
+                      <a
+                        href={`/accounts/${account.id}/edit`}
+                        aria-label={`Edit ${account.name}`}
+                        title="Edit account"
+                        className="grid size-8 place-items-center rounded-lg border border-transparent text-ink-subtle transition hover:border-border hover:bg-surface-muted hover:text-ink"
+                      >
+                        <Icon name="pencil" className="size-3.5" />
+                      </a>
+                    </div>
                     <p
                       className={`shrink-0 font-display text-2xl font-semibold tracking-tight tabular-nums ${
                         owedAmount ? "text-expense" : "text-ink"
                       }`}
                     >
                       {formatPeso(owedAmount ? Math.abs(balance) : balance)}
-                      {owedAmount ? (
-                        <span className="ml-1.5 font-sans text-xs font-normal text-ink-muted"></span>
-                      ) : null}
                     </p>
                   </div>
                 </div>

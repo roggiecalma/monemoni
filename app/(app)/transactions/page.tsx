@@ -276,15 +276,21 @@ function TransactionRow({
             {category ? (
               <span aria-hidden="true">{category.icon}</span>
             ) : (
-              <Icon name={TYPE_ICONS[transaction.type]} className="size-4 text-ink-muted" />
+              <Icon
+                name={isAdjustment ? "sliders" : TYPE_ICONS[transaction.type]}
+                className="size-4 text-ink-muted"
+              />
             )}
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-medium">{title}</p>
               {isAdjustment ? (
-                <span className="shrink-0 rounded-full border border-border bg-surface-sunken px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-                  Adjustment
+                <span
+                  title="Balance adjustment"
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-ink-muted"
+                >
+                  <Icon name="sliders" className="size-3" />
                 </span>
               ) : null}
             </div>
