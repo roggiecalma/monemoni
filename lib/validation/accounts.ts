@@ -14,6 +14,7 @@ import { z } from "zod"
 
 import { ACCOUNT_TYPES, type Account, type AccountType } from "@/lib/db/schema"
 import { centavosToPesoString, parsePesoToCentavosSafe } from "@/lib/money/parse"
+import { moveArrayItem, validateOrderIds } from "./order"
 
 /** The longest account name the form accepts. */
 export const ACCOUNT_NAME_MAX_LENGTH = 60
@@ -225,61 +226,9 @@ export function openingBalanceFieldValue(account: Account): string {
   return centavosToPesoString(amount)
 }
 
+export { moveArrayItem }
+
 /**
  * Validates a list of account IDs representing a user-defined sort order.
- *
- * Ensures `orderedIds` is a non-empty array (at most 500 items) of non-empty
- * trimmed strings with no duplicates.
  */
-export function validateAccountOrder(
-  orderedIds: unknown,
-): { ok: true; ids: string[] } | { ok: false } {
-  if (!Array.isArray(orderedIds) || orderedIds.length === 0 || orderedIds.length > 500) {
-    return { ok: false }
-  }
-
-  const ids: string[] = []
-  for (const item of orderedIds) {
-    if (typeof item !== "string") {
-      return { ok: false }
-    }
-    const trimmed = item.trim()
-    if (trimmed.length === 0) {
-      return { ok: false }
-    }
-    ids.push(trimmed)
-  }
-
-  if (new Set(ids).size !== ids.length) {
-    return { ok: false }
-  }
-
-  return { ok: true, ids }
-}
-
-/**
- * Returns a new array with the item at `fromIndex` moved to `toIndex`.
- *
- * If either index is out of bounds or `fromIndex === toIndex`, returns a
- * shallow copy without modifying the order.
- */
-export function moveArrayItem<T>(
-  items: readonly T[],
-  fromIndex: number,
-  toIndex: number,
-): T[] {
-  const next = [...items]
-  if (
-    fromIndex < 0 ||
-    fromIndex >= items.length ||
-    toIndex < 0 ||
-    toIndex >= items.length ||
-    fromIndex === toIndex
-  ) {
-    return next
-  }
-
-  const [moved] = next.splice(fromIndex, 1)
-  next.splice(toIndex, 0, moved)
-  return next
-}
+export const validateAccountOrder = validateOrderIds

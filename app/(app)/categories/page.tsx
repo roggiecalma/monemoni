@@ -5,6 +5,7 @@ import { getCategories } from "@/lib/db/queries"
 import type { Category, CategoryKind } from "@/lib/db/schema"
 import { CATEGORY_KIND_LABELS } from "@/lib/validation/categories"
 
+import { SortableCategoryList } from "@/components/categories/SortableCategoryList"
 import { Icon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/primitives"
 
@@ -66,19 +67,26 @@ export default async function CategoriesPage() {
           </a>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <CategorySection
-            title="Income categories"
-            kind="income"
-            categories={activeIncome}
-            emptyMessage="No income categories yet."
-          />
-          <CategorySection
-            title="Expense categories"
-            kind="expense"
-            categories={activeExpense}
-            emptyMessage="No expense categories yet."
-          />
+        <div className="space-y-3">
+          {activeIncome.length > 1 || activeExpense.length > 1 ? (
+            <p className="text-xs text-ink-muted">
+              Drag categories to arrange them — transaction pickers follow this order.
+            </p>
+          ) : null}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <CategorySection
+              title="Income categories"
+              kind="income"
+              categories={activeIncome}
+              emptyMessage="No income categories yet."
+            />
+            <CategorySection
+              title="Expense categories"
+              kind="expense"
+              categories={activeExpense}
+              emptyMessage="No expense categories yet."
+            />
+          </div>
         </div>
       )}
 
@@ -172,26 +180,15 @@ function CategorySection({
       {categories.length === 0 ? (
         <p className="px-5 py-10 text-center text-sm text-ink-muted">{emptyMessage}</p>
       ) : (
-        <ul className="divide-y divide-border">
-          {categories.map((category) => (
-            <li
-              key={category.id}
-              className="group flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-surface-muted/60"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <CategoryGlyph category={category} />
-                <span className="truncate text-sm font-medium">{category.name}</span>
-              </div>
-              <a
-                href={`/categories/${category.id}/edit`}
-                aria-label={`Edit ${category.name}`}
-                className="grid size-8 shrink-0 place-items-center rounded-lg border border-transparent text-ink-subtle opacity-70 transition hover:border-border hover:bg-surface hover:text-ink group-hover:opacity-100"
-              >
-                <Icon name="pencil" className="size-3.5" />
-              </a>
-            </li>
-          ))}
-        </ul>
+        <SortableCategoryList
+          kind={kind}
+          categories={categories.map((c) => ({
+            id: c.id,
+            name: c.name,
+            icon: c.icon,
+            color: c.color,
+          }))}
+        />
       )}
     </section>
   )

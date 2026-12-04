@@ -15,7 +15,7 @@
  * error codes and their messages live in `@/lib/validation/categories`.
  */
 
-import { and, eq, ne, sql, type SQL } from "drizzle-orm"
+import { and, asc, eq, ne, sql, type SQL } from "drizzle-orm"
 import { redirect } from "next/navigation"
 
 import { requireSession } from "@/lib/auth/session"
@@ -24,8 +24,10 @@ import { categories, type CategoryKind } from "@/lib/db/schema"
 import { getCategoryById } from "@/lib/db/queries"
 import {
   categoryFailure,
+  isValidCategoryKind,
   readCategoryFormValues,
   validateCategory,
+  validateCategoryOrder,
   type CategoryActionResult,
 } from "@/lib/validation/categories"
 
@@ -201,4 +203,66 @@ export async function restoreCategory(id: string, formData: FormData): Promise<v
   await db.update(categories).set({ archived: false }).where(eq(categories.id, id))
 
   redirect("/categories")
+}
+
+/** Result of a drag-and-drop / keyboard category reorder action. */
+export type ReorderCategoriesResult = { ok: true } | { ok: false; error: string }
+
+/**
+ * Persists a new `sortOrder` for categories of a given `kind` without redirecting.
+ *
+ * `orderedIds` typically contains active category IDs of that `kind` in their
+ * new order; any remaining categories of that `kind` (such as archived ones)
+ * are appended in their existing `(sortOrder, name)` order so every category
+ * has a deterministic index.
+ */
+export async function reorderCategories(
+  kind: CategoryKind,
+  orderedIds: string[],
+): Promise<ReorderCategoriesResult> {
+  await requireSession()
+
+  if (!isValidCategoryKind(kind)) {
+    return { ok: false, error: "Invalid category order." }
+  }
+
+  const validation = validateCategoryOrder(orderedIds)
+  if (!validation.ok) {
+    return { ok: false, error: "Invalid category order." }
+  }
+
+  const existingCategories = await db
+    .select({
+      id: categories.id,
+      sortOrder: categories.sortOrder,
+      name: categories.name,
+    })
+    .from(categories)
+    .where(eq(categories.kind, kind))
+    .orderBy(asc(categories.sortOrder), asc(categories.name))
+
+  const existingById = new Map(existingCategories.map((category) => [category.id, category]))
+  for (const id of validation.ids) {
+    if (!existingById.has(id)) {
+      return { ok: false, error: "Category list is out of date. Please refresh." }
+    }
+  }
+
+  const providedSet = new Set(validation.ids)
+  const remainingIds = existingCategories
+    .filter((category) => !providedSet.has(category.id))
+    .map((category) => category.id)
+  const fullOrder = [...validation.ids, ...remainingIds]
+
+  await db.transaction(async (tx) => {
+    for (let index = 0; index < fullOrder.length; index++) {
+      const id = fullOrder[index]
+      const current = existingById.get(id)
+      if (current && current.sortOrder !== index) {
+        await tx.update(categories).set({ sortOrder: index }).where(eq(categories.id, id))
+      }
+    }
+  })
+
+  return { ok: true }
 }

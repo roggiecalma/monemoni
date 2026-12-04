@@ -9,6 +9,7 @@
 import { z } from "zod"
 
 import { CATEGORY_KINDS, type CategoryKind } from "@/lib/db/schema"
+import { validateOrderIds } from "./order"
 
 /** The longest category name the form accepts. */
 export const CATEGORY_NAME_MAX_LENGTH = 40
@@ -200,3 +201,15 @@ export function validateCategory(values: CategoryFormValues): CategoryValidation
     },
   }
 }
+
+/**
+ * Checks that `kind` is one of `CATEGORY_KINDS` (`"income"` or `"expense"`).
+ */
+export function isValidCategoryKind(kind: unknown): kind is CategoryKind {
+  return typeof kind === "string" && (CATEGORY_KINDS as readonly string[]).includes(kind)
+}
+
+/**
+ * Validates a list of category IDs representing a user-defined sort order.
+ */
+export const validateCategoryOrder = validateOrderIds

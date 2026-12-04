@@ -1,13 +1,11 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useRef, useState } from "react"
-
 import { Icon, type IconName } from "@/components/ui/icons"
 import { ErrorNote } from "@/components/ui/primitives"
+import { useSortableList } from "@/components/ui/useSortableList"
 import { reorderAccounts } from "@/lib/actions/accounts"
 import type { AccountType } from "@/lib/db/schema"
-import { ACCOUNT_TYPE_LABELS, moveArrayItem } from "@/lib/validation/accounts"
+import { ACCOUNT_TYPE_LABELS } from "@/lib/validation/accounts"
 
 const ACCOUNT_TYPE_ICONS: Record<AccountType, IconName> = {
   cash: "cash",
@@ -37,155 +35,20 @@ interface SortableAccountListProps {
  * server-rendered views (including the dashboard) reflect the updated order.
  */
 export function SortableAccountList({ accounts }: SortableAccountListProps) {
-  const router = useRouter()
-  const [items, setItems] = useState<SortableAccountItem[]>(accounts)
-  const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const itemsRef = useRef<SortableAccountItem[]>(items)
-  itemsRef.current = items
-
-  const draggingIdRef = useRef<string | null>(null)
-  const itemRefs = useRef<Map<string, HTMLLIElement>>(new Map())
-  const gripRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-
-  // Sync with server-provided accounts when not actively dragging.
-  useEffect(() => {
-    if (!draggingIdRef.current) {
-      setItems(accounts)
-      itemsRef.current = accounts
-    }
-  }, [accounts])
-
-  const persistOrder = useCallback(
-    async (nextItems: SortableAccountItem[], previousItems: SortableAccountItem[]) => {
-      setError(null)
-      try {
-        const result = await reorderAccounts(nextItems.map((item) => item.id))
-        if (!result.ok) {
-          setItems(previousItems)
-          itemsRef.current = previousItems
-          setError(result.error)
-          return
-        }
-        router.refresh()
-      } catch {
-        setItems(previousItems)
-        itemsRef.current = previousItems
-        setError("Could not save account order. Please try again.")
-      }
-    },
-    [router],
-  )
-
-  const startDragSession = useCallback(
-    (accountId: string, startY: number, immediate: boolean) => {
-      const initialItems = itemsRef.current
-      let active = immediate
-      draggingIdRef.current = immediate ? accountId : null
-      if (immediate) {
-        setDraggingId(accountId)
-      }
-      setError(null)
-
-      const cleanup = () => {
-        window.removeEventListener("pointermove", onPointerMove)
-        window.removeEventListener("pointerup", onPointerUp)
-        window.removeEventListener("pointercancel", onPointerCancel)
-        draggingIdRef.current = null
-        setDraggingId(null)
-      }
-
-      const onPointerMove = (moveEvent: PointerEvent) => {
-        if (!active) {
-          if (Math.abs(moveEvent.clientY - startY) <= 5) {
-            return
-          }
-          active = true
-          draggingIdRef.current = accountId
-          setDraggingId(accountId)
-        }
-
-        const currentItems = itemsRef.current
-        const fromIndex = currentItems.findIndex((item) => item.id === accountId)
-        if (fromIndex === -1) return
-
-        // Find target index by comparing pointer Y against each card's midpoint.
-        let toIndex = fromIndex
-        for (let i = 0; i < currentItems.length; i++) {
-          const el = itemRefs.current.get(currentItems[i].id)
-          if (!el) continue
-          const rect = el.getBoundingClientRect()
-          const midpoint = (rect.top + rect.bottom) / 2
-          if (i < fromIndex && moveEvent.clientY < midpoint) {
-            toIndex = i
-            break
-          }
-          if (i > fromIndex && moveEvent.clientY > midpoint) {
-            toIndex = i
-          }
-        }
-
-        if (toIndex !== fromIndex) {
-          const reordered = moveArrayItem(currentItems, fromIndex, toIndex)
-          itemsRef.current = reordered
-          setItems(reordered)
-        }
-      }
-
-      const onPointerUp = () => {
-        const wasActive = active
-        cleanup()
-        if (!wasActive) return
-
-        const finalItems = itemsRef.current
-        const orderChanged = finalItems.some((item, idx) => item.id !== initialItems[idx]?.id)
-        if (orderChanged) {
-          void persistOrder(finalItems, initialItems)
-        }
-      }
-
-      const onPointerCancel = () => {
-        const wasActive = active
-        cleanup()
-        if (wasActive) {
-          setItems(initialItems)
-          itemsRef.current = initialItems
-        }
-      }
-
-      window.addEventListener("pointermove", onPointerMove)
-      window.addEventListener("pointerup", onPointerUp)
-      window.addEventListener("pointercancel", onPointerCancel)
-    },
-    [persistOrder],
-  )
-
-  const handleGripKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLButtonElement>, accountId: string) => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
-      e.preventDefault()
-
-      const currentItems = itemsRef.current
-      const fromIndex = currentItems.findIndex((item) => item.id === accountId)
-      if (fromIndex === -1) return
-
-      const toIndex = e.key === "ArrowUp" ? fromIndex - 1 : fromIndex + 1
-      if (toIndex < 0 || toIndex >= currentItems.length) return
-
-      const nextItems = moveArrayItem(currentItems, fromIndex, toIndex)
-      setItems(nextItems)
-      itemsRef.current = nextItems
-
-      // Keep focus on the moved grip handle after React re-renders.
-      requestAnimationFrame(() => {
-        gripRefs.current.get(accountId)?.focus()
-      })
-
-      void persistOrder(nextItems, currentItems)
-    },
-    [persistOrder],
-  )
+  const {
+    items,
+    draggingId,
+    error,
+    setItemRef,
+    setGripRef,
+    handleRowPointerDown,
+    handleGripPointerDown,
+    handleGripKeyDown,
+  } = useSortableList({
+    items: accounts,
+    onReorder: reorderAccounts,
+    fallbackError: "Could not save account order. Please try again.",
+  })
 
   return (
     <div className="space-y-3">
@@ -204,19 +67,8 @@ export function SortableAccountList({ accounts }: SortableAccountListProps) {
           return (
             <li
               key={account.id}
-              ref={(el) => {
-                if (el) {
-                  itemRefs.current.set(account.id, el)
-                } else {
-                  itemRefs.current.delete(account.id)
-                }
-              }}
-              onPointerDown={(e) => {
-                if (e.pointerType !== "mouse" || e.button !== 0) return
-                const target = e.target as HTMLElement | null
-                if (target?.closest("a, button")) return
-                startDragSession(account.id, e.clientY, false)
-              }}
+              ref={(el) => setItemRef(account.id, el)}
+              onPointerDown={(e) => handleRowPointerDown(e, account.id)}
               className={`group relative overflow-hidden rounded-2xl border bg-surface-raised p-4 shadow-sm ring-1 ring-black/[0.015] transition dark:ring-white/[0.02] ${
                 isDragging
                   ? "z-10 border-brand-500 shadow-lg ring-2 ring-brand-500/35"
@@ -227,19 +79,10 @@ export function SortableAccountList({ accounts }: SortableAccountListProps) {
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <button
                     type="button"
-                    ref={(el) => {
-                      if (el) {
-                        gripRefs.current.set(account.id, el)
-                      } else {
-                        gripRefs.current.delete(account.id)
-                      }
-                    }}
+                    ref={(el) => setGripRef(account.id, el)}
                     aria-label={`Reorder ${account.name}`}
                     title="Drag to reorder, or use Up/Down arrow keys"
-                    onPointerDown={(e) => {
-                      e.preventDefault()
-                      startDragSession(account.id, e.clientY, true)
-                    }}
+                    onPointerDown={(e) => handleGripPointerDown(e, account.id)}
                     onKeyDown={(e) => handleGripKeyDown(e, account.id)}
                     className="grid size-8 shrink-0 touch-none cursor-grab place-items-center rounded-lg text-ink-subtle transition hover:bg-surface-muted hover:text-ink active:cursor-grabbing"
                   >
