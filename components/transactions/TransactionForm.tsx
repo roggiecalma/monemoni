@@ -2,8 +2,9 @@ import type { Account, Category, TransactionType } from "@/lib/db/schema"
 import { TRANSACTION_NOTE_MAX_LENGTH, TRANSACTION_TYPE_LABELS } from "@/lib/validation/transactions"
 import { TRANSACTION_TYPES } from "@/lib/db/schema"
 
-import { Icon, type IconName } from "@/components/ui/icons"
+import type { IconName } from "@/components/ui/icons"
 import { ErrorNote, Field } from "@/components/ui/primitives"
+import { SubmitButton } from "@/components/ui/SubmitButton"
 import { TransactionTypeFields } from "@/components/transactions/TransactionTypeFields"
 import { inputClass, primaryButtonClass } from "@/lib/ui"
 
@@ -133,10 +134,12 @@ export function TransactionForm({
 
         {error ? <ErrorNote message={error} /> : null}
 
-        <button type="submit" className={`${primaryButtonClass} w-full`}>
-          <Icon name={submitIcon} className="size-4" />
-          {submitLabel}
-        </button>
+        <SubmitButton
+          label={submitLabel}
+          pendingLabel="Saving..."
+          icon={submitIcon}
+          className={`${primaryButtonClass} w-full`}
+        />
       </div>
     </form>
   )
