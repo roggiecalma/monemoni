@@ -21,7 +21,7 @@ import { redirect } from "next/navigation"
 import { requireSession } from "@/lib/auth/session"
 import { db } from "@/lib/db/client"
 import { accounts, goalContributions, savingsGoals } from "@/lib/db/schema"
-import { getSavingsGoalById } from "@/lib/db/queries"
+import { getSavingsGoalById, touchAccountsUpdatedAt } from "@/lib/db/queries"
 import {
   contributionFailure,
   goalFailure,
@@ -216,7 +216,7 @@ export async function deleteContribution(
   await requireSession()
 
   const rows = await db
-    .select({ id: goalContributions.id })
+    .select({ id: goalContributions.id, accountId: goalContributions.accountId })
     .from(goalContributions)
     .where(
       and(
@@ -232,6 +232,8 @@ export async function deleteContribution(
   }
 
   await db.delete(goalContributions).where(eq(goalContributions.id, contributionId))
+
+  await touchAccountsUpdatedAt([rows[0].accountId])
 
   redirect(`/goals/${goalId}/edit`)
 }

@@ -22,7 +22,7 @@ import { requireSession } from "@/lib/auth/session"
 import { isValidTimeKey, nowTimeKey } from "@/lib/dates"
 import { db } from "@/lib/db/client"
 import { accounts, categories, loans, transactions } from "@/lib/db/schema"
-import { getTransactionById } from "@/lib/db/queries"
+import { getTransactionById, touchAccountsUpdatedAt } from "@/lib/db/queries"
 import {
   readTransactionFormValues,
   transactionFailure,
@@ -310,6 +310,8 @@ export async function deleteTransaction(id: string, formData: FormData): Promise
   }
 
   await db.delete(transactions).where(eq(transactions.id, id))
+
+  await touchAccountsUpdatedAt([existing.accountId, existing.toAccountId])
 
   redirect("/transactions")
 }

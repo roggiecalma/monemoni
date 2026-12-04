@@ -139,3 +139,37 @@ export function formatDate(date: string): string {
 
   return `${MONTH_NAMES_SHORT[month - 1]} ${day}, ${year}`
 }
+
+/**
+ * Formats an epoch millisecond timestamp as `"Dec 4, 2026 · 8:23 PM"` in the
+ * given IANA time zone (default `"Asia/Manila"`). Returns `""` if invalid.
+ */
+export function formatDateTime(timestampMs: number, timeZone = "Asia/Manila"): string {
+  if (!Number.isFinite(timestampMs)) return ""
+
+  const date = new Date(timestampMs)
+  if (Number.isNaN(date.getTime())) return ""
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date)
+
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? ""
+
+  const year = get("year")
+  const month = get("month")
+  const day = get("day")
+  const hour = get("hour")
+  const minute = get("minute")
+
+  if (!year || !month || !day || !hour || !minute) return ""
+
+  return `${formatDate(`${year}-${month}-${day}`)} · ${formatTime(`${hour}:${minute}`)}`
+}

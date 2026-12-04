@@ -5,7 +5,7 @@
  * SERVER ONLY — imports `lib/db/client`.
  */
 
-import { and, asc, desc, eq, gte, lte, ne, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gte, isNotNull, like, lte, ne, sql, type SQL } from "drizzle-orm"
 
 import { lastDayOfMonth, monthKey, todayKey } from "../dates"
 import { db } from "./client"
@@ -17,6 +17,7 @@ import {
   loans,
   recurringBills,
   savingsGoals,
+  settings,
   transactions,
   type Account,
   type AccountType,
@@ -76,6 +77,8 @@ export interface AccountBalance {
   isLiability: boolean
   /** opening balance + income − expense + transfers in − transfers out − goal contributions */
   balance: number
+  /** Epoch milliseconds of the most recent change affecting this account. */
+  lastUpdatedAt: number
 }
 
 export interface Summary {
@@ -283,6 +286,34 @@ export async function getTransactions(filters: TransactionFilters = {}): Promise
  *
  * balance = opening_balance + income − expense + transfers in − transfers out − goal contributions
  */
+const ACCOUNT_UPDATED_KEY_PREFIX = "account:updated:"
+
+/**
+ * Records the current timestamp (epoch ms) for each non-empty account ID in
+ * `settings`, so `getAccountBalances()` reflects account edits, archives,
+ * restores, and deletions of transactions or goal contributions.
+ */
+export async function touchAccountsUpdatedAt(
+  accountIds: readonly (string | null | undefined)[],
+  timestamp = Date.now(),
+): Promise<void> {
+  const uniqueIds = [...new Set(accountIds.filter((id): id is string => Boolean(id)))]
+  if (uniqueIds.length === 0) return
+
+  const value = String(timestamp)
+  await Promise.all(
+    uniqueIds.map((id) =>
+      db
+        .insert(settings)
+        .values({ key: `${ACCOUNT_UPDATED_KEY_PREFIX}${id}`, value })
+        .onConflictDoUpdate({
+          target: settings.key,
+          set: { value },
+        }),
+    ),
+  )
+}
+
 export async function getAccountBalances(): Promise<AccountBalance[]> {
   const allAccounts = await db
     .select({
@@ -291,6 +322,7 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
       type: accounts.type,
       isLiability: accounts.isLiability,
       openingBalance: accounts.openingBalance,
+      createdAt: accounts.createdAt,
     })
     .from(accounts)
     .orderBy(asc(accounts.sortOrder), asc(accounts.name))
@@ -351,6 +383,64 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
     contributionsByAccount.set(row.accountId, (contributionsByAccount.get(row.accountId) ?? 0) + row.total)
   }
 
+  // Last-updated timestamps across outgoing txns, incoming transfers, goal
+  // contributions, and explicit account-touch settings.
+  const [txOutMaxRows, txInMaxRows, goalMaxRows, settingsRows] = await Promise.all([
+    db
+      .select({
+        accountId: transactions.accountId,
+        maxAt: sql<number>`max(${transactions.updatedAt})`.mapWith(Number),
+      })
+      .from(transactions)
+      .groupBy(transactions.accountId),
+    db
+      .select({
+        accountId: transactions.toAccountId,
+        maxAt: sql<number>`max(${transactions.updatedAt})`.mapWith(Number),
+      })
+      .from(transactions)
+      .where(isNotNull(transactions.toAccountId))
+      .groupBy(transactions.toAccountId),
+    db
+      .select({
+        accountId: goalContributions.accountId,
+        maxAt: sql<number>`max(${goalContributions.createdAt})`.mapWith(Number),
+      })
+      .from(goalContributions)
+      .groupBy(goalContributions.accountId),
+    db
+      .select({
+        key: settings.key,
+        value: settings.value,
+      })
+      .from(settings)
+      .where(like(settings.key, `${ACCOUNT_UPDATED_KEY_PREFIX}%`)),
+  ])
+
+  const txOutMaxByAccount = new Map<string, number>()
+  for (const row of txOutMaxRows) {
+    if (row.accountId) txOutMaxByAccount.set(row.accountId, row.maxAt)
+  }
+
+  const txInMaxByAccount = new Map<string, number>()
+  for (const row of txInMaxRows) {
+    if (row.accountId) txInMaxByAccount.set(row.accountId, row.maxAt)
+  }
+
+  const goalMaxByAccount = new Map<string, number>()
+  for (const row of goalMaxRows) {
+    if (row.accountId) goalMaxByAccount.set(row.accountId, row.maxAt)
+  }
+
+  const settingsMaxByAccount = new Map<string, number>()
+  for (const row of settingsRows) {
+    const accountId = row.key.slice(ACCOUNT_UPDATED_KEY_PREFIX.length)
+    const parsed = Number(row.value)
+    if (accountId && Number.isFinite(parsed)) {
+      settingsMaxByAccount.set(accountId, parsed)
+    }
+  }
+
   return allAccounts.map((account) => {
     const balance =
       account.openingBalance +
@@ -360,12 +450,21 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
       (transferOutByAccount.get(account.id) ?? 0) -
       (contributionsByAccount.get(account.id) ?? 0)
 
+    const lastUpdatedAt = Math.max(
+      account.createdAt,
+      txOutMaxByAccount.get(account.id) ?? 0,
+      txInMaxByAccount.get(account.id) ?? 0,
+      goalMaxByAccount.get(account.id) ?? 0,
+      settingsMaxByAccount.get(account.id) ?? 0,
+    )
+
     return {
       id: account.id,
       name: account.name,
       type: account.type,
       isLiability: account.isLiability,
       balance,
+      lastUpdatedAt,
     }
   })
 }

@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest"
 
 const read = (file: string): string => readFileSync(resolve(process.cwd(), file), "utf8")
 
-const SINGLE_COLUMN = /className="grid grid-cols-1 gap-(3|4)"/
+const SINGLE_COLUMN = /className=(?:"|\{`)grid grid-cols-1 gap-(3|4)[ "`]/
 
 /** The opening tag of the closest `<ul>` before the account map. */
 function listTag(source: string, anchor: string): string {
@@ -25,17 +25,45 @@ function listTag(source: string, anchor: string): string {
 const MULTI_COLUMN = /\b(?:sm|md|lg|xl|2xl):grid-cols-[2-9]/
 
 const targets = [
-  { name: "AccountsPage", file: "app/(app)/accounts/page.tsx", gap: "gap-4", anchor: "{active.map(" },
-  { name: "DashboardPage", file: "app/(app)/dashboard/page.tsx", gap: "gap-3", anchor: "{balances.map((balance) => {" },
+  {
+    name: "SortableAccountList",
+    file: "components/accounts/SortableAccountList.tsx",
+    // The sortable list adds a dragging-state class after the grid classes.
+    ulOpen: "<ul className={`grid grid-cols-1 gap-4 ",
+    gap: "gap-4",
+    anchor: "{items.map(",
+  },
+  {
+    name: "DashboardPage",
+    file: "app/(app)/dashboard/page.tsx",
+    ulOpen: '<ul className="grid grid-cols-1 gap-3">',
+    gap: "gap-3",
+    anchor: "{balances.map((balance) => {",
+  },
 ]
 
 describe("single-column accounts layout", () => {
-  for (const { name, file, gap, anchor } of targets) {
+  describe("AccountsPage", () => {
+    const source = read("app/(app)/accounts/page.tsx")
+
+    it("delegates the active account list to <SortableAccountList", () => {
+      expect(source).toContain("<SortableAccountList")
+      expect(source).toContain("accounts={sortableAccounts}")
+      expect(source).toContain('from "@/components/accounts/SortableAccountList"')
+    })
+
+    it("no longer renders the active account map inline", () => {
+      expect(source).not.toContain("{active.map(")
+    })
+  })
+
+  for (const { name, file, ulOpen, gap, anchor } of targets) {
     describe(name, () => {
       const source = read(file)
 
       it("renders the account list as a one-column grid", () => {
-        expect(source).toContain(`<ul className="grid grid-cols-1 ${gap}">`)
+        expect(source).toContain(ulOpen)
+        expect(ulOpen).toContain(`grid grid-cols-1 ${gap}`)
       })
 
       it("places the one-column grid directly before the account map", () => {

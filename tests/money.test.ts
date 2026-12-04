@@ -233,6 +233,7 @@ describe("money module — exported API shape", () => {
     const format = await import("@/lib/money/format")
     expect(Object.keys(format).sort()).toEqual([
       "formatDate",
+      "formatDateTime",
       "formatMonth",
       "formatPercent",
       "formatPeso",

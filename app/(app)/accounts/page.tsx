@@ -2,13 +2,8 @@ import { connection } from "next/server"
 
 import { restoreAccount } from "@/lib/actions/accounts"
 import { getAccountBalances, getAccounts } from "@/lib/db/queries"
+import { formatDateTime, formatPeso } from "@/lib/money/format"
 import type { AccountType } from "@/lib/db/schema"
-import { formatPeso } from "@/lib/money/format"
-import { ACCOUNT_TYPE_LABELS } from "@/lib/validation/accounts"
-
-import { Icon, type IconName } from "@/components/ui/icons"
-import { PageHeader } from "@/components/ui/primitives"
-import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui"
 
 const ACCOUNT_TYPE_ICONS: Record<AccountType, IconName> = {
   cash: "cash",
@@ -16,6 +11,14 @@ const ACCOUNT_TYPE_ICONS: Record<AccountType, IconName> = {
   ewallet: "phone",
   card: "card",
 }
+
+import {
+  SortableAccountList,
+  type SortableAccountItem,
+} from "@/components/accounts/SortableAccountList"
+import { Icon, type IconName } from "@/components/ui/icons"
+import { PageHeader } from "@/components/ui/primitives"
+import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui"
 
 /**
  * The account list.
@@ -31,12 +34,31 @@ export default async function AccountsPage() {
 
   const [allAccounts, balances] = await Promise.all([getAccounts(), getAccountBalances()])
 
-  // The balances already carry every account, so the balance of a row comes
-  // from there. An archived account still holds its balance.
-  const balanceById = new Map(balances.map((balance) => [balance.id, balance.balance]))
+  // The balances already carry every account, so the balance and lastUpdatedAt
+  // of a row come from there. An archived account still holds its balance.
+  const balanceById = new Map(balances.map((balance) => [balance.id, balance]))
 
   const active = allAccounts.filter((account) => !account.archived)
   const archived = allAccounts.filter((account) => account.archived)
+
+  const sortableAccounts: SortableAccountItem[] = active.map((account) => {
+    const info = balanceById.get(account.id)
+    const balance = info?.balance ?? 0
+    const lastUpdatedAt = info?.lastUpdatedAt ?? account.createdAt
+    // A liability holds a negative balance while money is owed. It is shown as
+    // a magnitude with an "owed" label, never as a bare negative amount.
+    const owedAmount = account.isLiability && balance < 0
+
+    return {
+      id: account.id,
+      name: account.name,
+      type: account.type,
+      isLiability: account.isLiability,
+      formattedBalance: formatPeso(owedAmount ? Math.abs(balance) : balance),
+      owedAmount,
+      lastUpdatedText: formatDateTime(lastUpdatedAt),
+    }
+  })
 
   const assets = balances.reduce((total, balance) => total + Math.max(balance.balance, 0), 0)
   const owed = balances.reduce((total, balance) => total + Math.min(balance.balance, 0), 0)
@@ -113,78 +135,7 @@ export default async function AccountsPage() {
           ) : null}
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4">
-          {active.map((account) => {
-            const balance = balanceById.get(account.id) ?? 0
-
-            // A liability holds a negative balance while money is owed. It
-            // is shown as a magnitude with an "owed" label, never as a bare
-            // negative amount.
-            const owedAmount = account.isLiability && balance < 0
-
-            return (
-              <li
-                key={account.id}
-                className="group relative overflow-hidden rounded-2xl border border-border bg-surface-raised p-4 shadow-sm ring-1 ring-black/[0.015] transition hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md dark:ring-white/[0.02]"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className={`grid size-9 shrink-0 place-items-center rounded-xl ${
-                        account.isLiability
-                          ? "bg-expense/10 text-expense"
-                          : "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"
-                      }`}
-                    >
-                      <Icon name={ACCOUNT_TYPE_ICONS[account.type]} className="size-4" />
-                    </span>
-
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-semibold text-ink">{account.name}</p>
-                      <span
-                        className={`mt-1 block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                          account.isLiability
-                            ? "bg-expense/10 text-expense"
-                            : "bg-surface-sunken text-ink-muted"
-                        }`}
-                      >
-                        {account.isLiability ? "OWED" : ACCOUNT_TYPE_LABELS[account.type]}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div className="flex items-center gap-0.5">
-                      <a
-                        href={`/accounts/${account.id}/adjust`}
-                        aria-label={`Adjust ${account.name} balance`}
-                        title="Adjust balance"
-                        className="grid size-8 place-items-center rounded-lg border border-transparent text-ink-subtle transition hover:border-border hover:bg-surface-muted hover:text-ink"
-                      >
-                        <Icon name="sliders" className="size-3.5" />
-                      </a>
-                      <a
-                        href={`/accounts/${account.id}/edit`}
-                        aria-label={`Edit ${account.name}`}
-                        title="Edit account"
-                        className="grid size-8 place-items-center rounded-lg border border-transparent text-ink-subtle transition hover:border-border hover:bg-surface-muted hover:text-ink"
-                      >
-                        <Icon name="pencil" className="size-3.5" />
-                      </a>
-                    </div>
-                    <p
-                      className={`shrink-0 font-display text-2xl font-semibold tracking-tight tabular-nums ${
-                        owedAmount ? "text-expense" : "text-ink"
-                      }`}
-                    >
-                      {formatPeso(owedAmount ? Math.abs(balance) : balance)}
-                    </p>
-                  </div>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <SortableAccountList accounts={sortableAccounts} />
       )}
 
       {archived.length > 0 ? (
@@ -206,29 +157,36 @@ export default async function AccountsPage() {
           </summary>
 
           <ul className="divide-y divide-border border-t border-border">
-            {archived.map((account) => (
-              <li
-                key={account.id}
-                className="flex items-center justify-between gap-3 px-5 py-3.5"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-sunken text-ink-subtle">
-                    <Icon name={ACCOUNT_TYPE_ICONS[account.type]} className="size-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{account.name}</p>
+            {archived.map((account) => {
+              const lastUpdatedAt =
+                balanceById.get(account.id)?.lastUpdatedAt ?? account.createdAt
+              return (
+                <li
+                  key={account.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3.5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-sunken text-ink-subtle">
+                      <Icon name={ACCOUNT_TYPE_ICONS[account.type]} className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{account.name}</p>
+                      <p className="text-[11px] text-ink-muted">
+                        Updated {formatDateTime(lastUpdatedAt)}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <form action={restoreAccount.bind(null, account.id)}>
-                  <button
-                    type="submit"
-                    className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:border-border-strong hover:bg-surface-muted hover:text-ink"
-                  >
-                    Restore
-                  </button>
-                </form>
-              </li>
-            ))}
+                  <form action={restoreAccount.bind(null, account.id)}>
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:border-border-strong hover:bg-surface-muted hover:text-ink"
+                    >
+                      Restore
+                    </button>
+                  </form>
+                </li>
+              )
+            })}
           </ul>
         </details>
       ) : null}

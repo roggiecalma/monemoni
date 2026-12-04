@@ -15,17 +15,18 @@
  * error codes and their messages live in `@/lib/validation/accounts`.
  */
 
-import { and, eq, ne, sql, type SQL } from "drizzle-orm"
+import { and, asc, eq, ne, sql, type SQL } from "drizzle-orm"
 import { redirect } from "next/navigation"
 
 import { requireSession } from "@/lib/auth/session"
 import { db } from "@/lib/db/client"
 import { accounts } from "@/lib/db/schema"
-import { getAccountById } from "@/lib/db/queries"
+import { getAccountById, touchAccountsUpdatedAt } from "@/lib/db/queries"
 import {
   accountFailure,
   readAccountFormValues,
   validateAccount,
+  validateAccountOrder,
   type AccountActionResult,
 } from "@/lib/validation/accounts"
 
@@ -144,6 +145,8 @@ export async function updateAccount(
     .set({ name, type, isLiability, openingBalance })
     .where(eq(accounts.id, id))
 
+  await touchAccountsUpdatedAt([id])
+
   redirect("/accounts")
 }
 
@@ -168,6 +171,8 @@ export async function archiveAccount(id: string, formData: FormData): Promise<vo
 
   await db.update(accounts).set({ archived: true }).where(eq(accounts.id, id))
 
+  await touchAccountsUpdatedAt([id])
+
   redirect("/accounts")
 }
 
@@ -188,5 +193,62 @@ export async function restoreAccount(id: string, formData: FormData): Promise<vo
 
   await db.update(accounts).set({ archived: false }).where(eq(accounts.id, id))
 
+  await touchAccountsUpdatedAt([id])
+
   redirect("/accounts")
+}
+
+/** Result of a drag-and-drop / keyboard account reorder action. */
+export type ReorderAccountsResult = { ok: true } | { ok: false; error: string }
+
+/**
+ * Persists a new `sortOrder` for accounts without redirecting.
+ *
+ * `orderedIds` typically contains active account IDs in their new order; any
+ * remaining accounts (such as archived ones) are appended in their existing
+ * `(sortOrder, name)` order so every account has a deterministic index.
+ */
+export async function reorderAccounts(
+  orderedIds: string[],
+): Promise<ReorderAccountsResult> {
+  await requireSession()
+
+  const validation = validateAccountOrder(orderedIds)
+  if (!validation.ok) {
+    return { ok: false, error: "Invalid account order." }
+  }
+
+  const existingAccounts = await db
+    .select({
+      id: accounts.id,
+      sortOrder: accounts.sortOrder,
+      name: accounts.name,
+    })
+    .from(accounts)
+    .orderBy(asc(accounts.sortOrder), asc(accounts.name))
+
+  const existingById = new Map(existingAccounts.map((account) => [account.id, account]))
+  for (const id of validation.ids) {
+    if (!existingById.has(id)) {
+      return { ok: false, error: "Account list is out of date. Please refresh." }
+    }
+  }
+
+  const providedSet = new Set(validation.ids)
+  const remainingIds = existingAccounts
+    .filter((account) => !providedSet.has(account.id))
+    .map((account) => account.id)
+  const fullOrder = [...validation.ids, ...remainingIds]
+
+  await db.transaction(async (tx) => {
+    for (let index = 0; index < fullOrder.length; index++) {
+      const id = fullOrder[index]
+      const current = existingById.get(id)
+      if (current && current.sortOrder !== index) {
+        await tx.update(accounts).set({ sortOrder: index }).where(eq(accounts.id, id))
+      }
+    }
+  })
+
+  return { ok: true }
 }

@@ -8,7 +8,7 @@ import {
   getTransactions,
 } from "@/lib/db/queries"
 import type { AccountType, TransactionType } from "@/lib/db/schema"
-import { formatDate, formatMonth, formatPeso, formatTime } from "@/lib/money/format"
+import { formatDate, formatDateTime, formatMonth, formatPeso, formatTime } from "@/lib/money/format"
 import { isAdjustmentNote } from "@/lib/validation/adjustments"
 
 import { Icon, type IconName } from "@/components/ui/icons"
@@ -271,15 +271,20 @@ export default async function DashboardPage() {
 
                       <div className="min-w-0">
                         <p className="truncate text-base font-semibold text-ink">{balance.name}</p>
-                        <span
-                          className={`mt-1 block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                            balance.isLiability
-                              ? "bg-expense/10 text-expense"
-                              : "bg-surface-sunken text-ink-muted"
-                          }`}
-                        >
-                          {balance.isLiability ? "OWED" : ACCOUNT_TYPE_LABELS[balance.type]}
-                        </span>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                              balance.isLiability
+                                ? "bg-expense/10 text-expense"
+                                : "bg-surface-sunken text-ink-muted"
+                            }`}
+                          >
+                            {balance.isLiability ? "OWED" : ACCOUNT_TYPE_LABELS[balance.type]}
+                          </span>
+                          <span className="text-[11px] text-ink-muted">
+                            Updated {formatDateTime(balance.lastUpdatedAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
