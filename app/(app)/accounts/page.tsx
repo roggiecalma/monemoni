@@ -113,7 +113,7 @@ export default async function AccountsPage() {
           ) : null}
         </div>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4">
           {active.map((account) => {
             const balance = balanceById.get(account.id) ?? 0
 

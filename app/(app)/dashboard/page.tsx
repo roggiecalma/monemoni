@@ -245,7 +245,7 @@ export default async function DashboardPage() {
             </a>
           </div>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3">
             {balances.map((balance) => {
               // A liability holds a negative balance while money is owed. It is
               // shown as a magnitude with an "owed" label, never as a bare
